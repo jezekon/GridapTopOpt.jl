@@ -64,6 +64,10 @@ struct StabilisedReinitialiser{A,B,C,D} <: Reinitialiser
   end
 end
 
+# The FE space of the level-set function. reinit! with a vector of DOF values needs it,
+# for example in the line search of HilbertianProjection.
+get_ls_space(s::StabilisedReinitialiser) = s.space
+
 function reinit!(s::StabilisedReinitialiser,φh)
   nls, V_φ, assembler, = s.nls, s.space, s.assembler
   correct_ls = s.params.correct_ls

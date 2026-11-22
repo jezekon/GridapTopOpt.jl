@@ -24,6 +24,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   docstring of `AugmentedLagrangian` now gives its default criterion,
   `default_al_converged`.
 
+### Fixed (fork)
+- `get_ls_space` for `StabilisedReinitialiser`. `reinit!` with a vector of DOF
+  values called it, but the method did not exist, so the line search of
+  `HilbertianProjection` failed with a `MethodError` in every run with a
+  `StabilisedReinitialiser`. `AugmentedLagrangian` passes an `FEFunction` and
+  was not affected.
+
 ## [0.5.1] - 2026-9-15
 
 ### Added

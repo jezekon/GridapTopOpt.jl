@@ -33,7 +33,13 @@ end
 ls_evo = CutFEMEvolver(V_φ,dΩ,h)
 ls_reinit = StabilisedReinitialiser(V_φ,dΩ,h;stabilisation_method=ArtificialViscosity(1.5h))
 evo = LevelSetEvolution(ls_evo,ls_reinit)
+φ_vector = copy(get_free_dof_values(φh))
 reinit!(evo,φh);
+
+# reinit! with a vector of DOF values, as in the line search of HilbertianProjection, solves the same
+# problem from the same values, so it gives the same DOF values as reinit! with the FEFunction
+reinit!(evo,φ_vector);
+@test φ_vector ≈ get_free_dof_values(φh)
 
 L2error(u) = sqrt(sum(∫(u ⋅ u)dΩ))
 # Check |∇(φh)|
