@@ -19,7 +19,8 @@ The method uses a Crank-Nicolson time-stepping scheme.
 - `space::B`: Level-set FE space
 - `assembler::Assembler`: FE assembler
 - `params::D`: Tuple of stabilisation parameter `γg`, mesh sizes `h`, and
-  max steps `max_steps`, and background mesh skeleton parameters
+  max steps `max_steps`, background mesh skeleton parameters, and the
+  correction of the level-set DOFs `correct_ls` and `correct_ls_tol`
 """
 struct CutFEMEvolver{A,B,C} <: Evolver
   ode_ls::LinearSolver
@@ -31,6 +32,7 @@ struct CutFEMEvolver{A,B,C} <: Evolver
   @doc """
       CutFEMEvolver(V_φ::B,dΩ_bg::A,h;
         correct_ls = true,
+        correct_ls_tol = 1e-10,
         max_steps=10,
         γg = 0.1,
         ode_ls = LUSolver(),
@@ -44,6 +46,14 @@ struct CutFEMEvolver{A,B,C} <: Evolver
   The optional arguments are:
   - `correct_ls`: Boolean for whether or not to ensure LS DOFs aren't zero
     this MUST be true for differentiation in unfitted methods.
+  - `correct_ls_tol`: The smallest |φ| at a DOF after the correction
+    `correct_ls!`. A DOF with a smaller |φ| gets |φ| = `correct_ls_tol` with its
+    sign kept. A DOF with a very small |φ| that is the only DOF of its sign in a
+    cell gives a very small cut facet. GridapEmbedded gives such a facet a zero
+    normal when twice its area is below `eps()`, so a shape derivative that
+    divides by `n ⋅ ∇φ` is not finite. With |∇φ| ≈ 1, such a facet appears for
+    |φ| below about 1e-8 in the length unit of the mesh, for any element size.
+    The default 1e-10 therefore does not prevent it.
   - `max_steps`: Maximum number of steps for the ODE solver.
   - `γg`: Stabilisation parameter for the continuous interior penalty term.
   - `ode_ls`: Linear solver for the ODE solver.
@@ -51,6 +61,7 @@ struct CutFEMEvolver{A,B,C} <: Evolver
   """
   function CutFEMEvolver(V_φ::B,dΩ_bg::A,h;
       correct_ls = true,
+      correct_ls_tol = 1e-10,
       max_steps = 10,
       γg = 0.1,
       ode_ls = LUSolver(),
@@ -61,7 +72,7 @@ struct CutFEMEvolver{A,B,C} <: Evolver
     n_Γg = get_normal_vector(Γg)
     hmin = minimum(get_element_diameters(model))
     uhd = zero(V_φ)
-    params = (;γg,h,hmin,max_steps,dΓg,n_Γg,correct_ls,uhd)
+    params = (;γg,h,hmin,max_steps,dΓg,n_Γg,correct_ls,uhd,correct_ls_tol)
     new{A,B,typeof(params)}(ode_ls,dΩ_bg,V_φ,assembler,params)
   end
 end
@@ -79,6 +90,7 @@ end
 function evolve!(s::CutFEMEvolver,φh,velh,γ)
   ls, V_φ, assem, params = s.ode_ls, s.space, s.assembler, s.params
   hmin, max_steps, correct_ls, uhd = params.hmin, params.max_steps, params.correct_ls, params.uhd
+  correct_ls_tol = params.correct_ls_tol
   V_φ = get_ls_space(s)
 
   # Weak form
@@ -104,7 +116,7 @@ function evolve!(s::CutFEMEvolver,φh,velh,γ)
     ti += Δt
   end
 
-  correct_ls && correct_ls!(φh)
+  correct_ls && correct_ls!(φh;tol=correct_ls_tol)
   cache = (;op,ns,φh_tmp)
   return get_free_dof_values(φh), cache
 end
@@ -112,6 +124,7 @@ end
 function evolve!(s::CutFEMEvolver,φh,velh,γ,cache)
   V_φ, assem, params = s.space, s.assembler, s.params
   hmin, max_steps, correct_ls, uhd = params.hmin, params.max_steps, params.correct_ls, params.uhd
+  correct_ls_tol = params.correct_ls_tol
   op, ns, φh_tmp = cache
 
   # Weak form
@@ -136,7 +149,7 @@ function evolve!(s::CutFEMEvolver,φh,velh,γ,cache)
     assemble_vector!(v -> B(v,φh) - A(uhd,v),b,assem,V_φ)
     ti += Δt
   end
-  correct_ls && correct_ls!(φh)
+  correct_ls && correct_ls!(φh;tol=correct_ls_tol)
   return get_free_dof_values(φh), cache
 end
 

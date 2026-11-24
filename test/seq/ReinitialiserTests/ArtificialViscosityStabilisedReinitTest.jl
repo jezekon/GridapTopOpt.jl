@@ -57,6 +57,15 @@ cutgeo0 = cut(model,geo0)
 Γ0 = EmbeddedBoundary(cutgeo0)
 @test norm(Γ.subfacets.point_to_coords - Γ0.subfacets.point_to_coords,Inf) < 1e-3
 
+# correct_ls_tol: after the reinitialisation every DOF has |φ| ≥ correct_ls_tol. With the default
+# tolerance 1e-10 some DOFs lie nearer to the boundary than 1e-3, so the check with the tolerance
+# 1e-3 tests the correction.
+ls_reinit_tol = StabilisedReinitialiser(V_φ,dΩ,h;stabilisation_method=ArtificialViscosity(1.5h),correct_ls_tol=1e-3)
+φh_tol = interpolate(x->-(x[1]-0.5)^2-(x[2]-0.5)^2+0.25^2,V_φ)
+reinit!(ls_reinit_tol,φh_tol)
+@test minimum(abs,get_free_dof_values(φh)) < 1e-3
+@test minimum(abs,get_free_dof_values(φh_tol)) >= 1e-3
+
 # writevtk(
 #   Ω,"results/test_evolve",
 #   cellfields=[

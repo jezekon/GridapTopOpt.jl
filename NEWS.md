@@ -23,6 +23,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   both optimisers record, so both can stop with the same criterion. The
   docstring of `AugmentedLagrangian` now gives its default criterion,
   `default_al_converged`.
+- `correct_ls_tol` keyword in `CutFEMEvolver` and `StabilisedReinitialiser`
+  (default `1e-10`, behavior unchanged). After the evolution and the
+  reinitialisation, `correct_ls!` moves a DOF with |φ| below this value to it,
+  with the sign kept. GridapEmbedded gives a cut facet a zero normal when twice
+  its area is below `eps()`. With |∇φ| ≈ 1, such a facet appears when a DOF
+  with |φ| below about 1e-8 is the only DOF of its sign in a cell. An analytic
+  shape derivative that divides by `n ⋅ ∇φ`, such as the derivative of the
+  volume in the CutFEM examples, is then not finite. A tolerance of 1e-6
+  prevents this.
 
 ### Fixed (fork)
 - `get_ls_space` for `StabilisedReinitialiser`. `reinit!` with a vector of DOF

@@ -67,6 +67,22 @@ velh = interpolate(x->1,V_φ)
 evolve!(evo,φh,velh,0.1,cache)
 @test L2error(φh0-φh) < 1e-4
 
+# correct_ls_tol: with zero velocity the evolution keeps φ. The correction then moves a DOF with
+# |φ| below the tolerance to the tolerance with its sign kept, so the DOF set to -1e-8 is exactly
+# -1e-6 after the evolution. The default tolerance 1e-10 keeps it at -1e-8, up to the round-off of
+# the linear solve.
+velh_zero = interpolate(x->0.0,V_φ)
+k = argmin(abs.(φ0))
+for (tol,expected) in ((1e-6,-1e-6),(1e-10,-1e-8))
+  φ_tol = copy(φ0)
+  φ_tol[k] = -1e-8
+  φh_tol = FEFunction(V_φ,φ_tol)
+  evolver = CutFEMEvolver(V_φ,dΩ,h;correct_ls_tol=tol,max_steps=1)
+  evolve!(evolver,φh_tol,velh_zero,0.1)
+  @test isapprox(get_free_dof_values(φh_tol)[k],expected;atol=1e-14)
+  @test minimum(abs,get_free_dof_values(φh_tol)) >= tol
+end
+
 # writevtk(
 #   Ω,"results/test_evolve",
 #   cellfields=[
