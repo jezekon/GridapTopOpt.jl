@@ -92,6 +92,17 @@ evolve!(evolver,φh_plane,interpolate(x->-1.0,V_φ),1e4)
 s = 2*1e4*evolver.params.hmin
 @test maximum(abs,get_free_dof_values(φh_plane) - φ_plane .- s) < 1e-4*s
 
+# get_max_displacement: the same evolution with a small γ*hmin adds get_max_displacement to every
+# DOF, up to the round-off of the linear solves. The zero level set lies between the DOFs (x = 0.371
+# before and 0.351 after), so correct_ls! moves no DOF.
+φh_plane = interpolate(x->x[1]-0.371,V_φ)
+φ_plane = copy(get_free_dof_values(φh_plane))
+evolver = CutFEMEvolver(V_φ,dΩ,h;max_steps=10)
+evolve!(evolver,φh_plane,interpolate(x->-1.0,V_φ),0.1)
+s = GridapTopOpt.get_max_displacement(evolver,0.1)
+@test maximum(abs,get_free_dof_values(φh_plane) - φ_plane .- s) < 1e-10
+@test GridapTopOpt.get_max_displacement(LevelSetEvolution(evolver,ls_reinit),0.1) == s
+
 # writevtk(
 #   Ω,"results/test_evolve",
 #   cellfields=[

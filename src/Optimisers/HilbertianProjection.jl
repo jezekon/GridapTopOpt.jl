@@ -8,7 +8,7 @@ struct HilbertianProjectionMap{A}
     nC :: Int,
     orthog::OrthogonalisationMap,
     vel_ext::AbstractVelocityExtension;
-    λ=0.5, α_min=0.1, α_max=1.0, α_min_decay_tol=0.0, debug=false
+    λ=0.5, α_min=0.1, α_max=1.0, α_min_decay_tol=0.0, step_split=:hilbertian, debug=false
   )
     θ  = allocate_in_domain(vel_ext.K)
     dC = [allocate_in_domain(vel_ext.K) for _ = 1:nC]
@@ -16,27 +16,39 @@ struct HilbertianProjectionMap{A}
     uhd = zero(vel_ext.U_reg)
     orth_caches = return_cache(orthog,dC,vel_ext.K)
     caches = (θ,θ_aux,dC,orth_caches,uhd)
-    params = (;λ,α_min,α_max,α_min_decay_tol,debug)
+    params = (;λ,α_min,α_max,α_min_decay_tol,step_split,debug)
     return new{typeof(vel_ext.K)}(orthog,vel_ext,caches,params)
   end
 end
 
-function update_descent_direction!(m::HilbertianProjectionMap,dV,C,dC,K,V_φ)
+function update_descent_direction!(m::HilbertianProjectionMap,dV,C,dC,K,V_φ;max_displacement=nothing)
   θ, θ_aux, dC_aux, orthog_cache, uhd = m.caches
   U_reg = m.vel_ext.U_reg
   _interpolate_onto_rhs!(θ,U_reg,uhd,dV,V_φ) # Required because θ is a vector from allocate_in_domain(vel_ext.K)
   for i ∈ eachindex(dC)
     _interpolate_onto_rhs!(dC_aux[i],U_reg,uhd,dC[i],V_φ)
   end
-  return _update_descent_direction!(m,θ,C,dC_aux,K,θ_aux,orthog_cache)
+  return _update_descent_direction!(m,θ,C,dC_aux,K,θ_aux,orthog_cache,max_displacement)
 end
 
-function _update_descent_direction!(m::HilbertianProjectionMap,θ,C,dC,K,θ_aux,orthog_cache)
+function _update_descent_direction!(m::HilbertianProjectionMap,θ,C,dC,K,θ_aux,orthog_cache,
+    max_displacement=nothing)
   # Orthogonalisation of dC
   dC_orthog, normsq, nullity = evaluate!(orthog_cache,m.orthog,dC,K)
 
   # Project θ and normalize
   project_θ!(θ,dC_orthog,normsq,K,θ_aux)
+
+  # Displacement step: split the largest boundary displacement of one evolution
+  if m.params.step_split === :displacement
+    debug_print(m.orthog,θ,dC,dC_orthog,K,θ_aux,nullity,3,m.params.debug)
+    θ, max_c = displacement_step!(θ,C,dC_orthog,dC,normsq,K,θ_aux,m.params.λ,max_displacement)
+    if m.params.debug && i_am_main(local_views(θ_aux))
+      @printf("  Displacement step: λ*max|w|/s = %.3e%s\n",max_c,
+        max_c >= 1 ? ", the whole step corrects the constraints" : "")
+    end
+    return θ
+  end
 
   # Calculate αᵢ
   λ, α_min, α_max = m.params.λ, m.params.α_min, m.params.α_max
@@ -110,6 +122,50 @@ function compute_α(C,dC_orthog,dC,normsq,K,P,λ,α_min,α_max,α_min_decay_tol)
   return α, ∑α², debug_flag
 end
 
+# Displacement step (step_split = :displacement). On entry, θ holds the projected
+#  objective direction ĝ. The evolver moves the boundary by s*θ/max|θ|, where s is the
+#  largest displacement of one evolution. The constraint part of θ is c = (λ/s)*w, where
+#  the Gauss-Newton correction w = ∑ αᵢ ̄vᵢ/|̄vᵢ| satisfies (vᵢ⋅w) = Cᵢ (α with λ = 1 and
+#  no bounds). With max|θ| = 1, c moves the boundary by λ*w, so to first order C changes
+#  to (1-λ)*C. The objective part a*ĝ takes the rest of the step, with the smallest a
+#  such that max|c + a*ĝ| = 1. If max|c| ≥ 1 or ĝ = 0, θ = c/max|c| and the boundary
+#  moves by s. Returns θ and max|c| = λ*max|w|/s.
+function displacement_step!(θ,C,dC_orthog,dC,normsq,K,P,λ,s)
+  @assert s > 0 "The displacement step requires the largest boundary displacement s > 0"
+
+  # Constraint part c = (λ/s)*w
+  α, _, _ = compute_α(C,dC_orthog,dC,normsq,K,P,1.0,0.0,Inf,0.0)
+  c = P
+  fill!(c,zero(eltype(c)))
+  for (i,n) in enumerate(normsq)
+    if !iszero(n)
+      c .+= (λ/s*α[i]/sqrt(n)) .* dC_orthog[i]
+    end
+  end
+  max_c = maximum(abs,c)
+
+  # Objective part: the smallest a with max|c + a*ĝ| = 1, infinite for ĝ = 0
+  a = typemax(max_c)
+  if max_c < 1
+    ratio = similar(θ)
+    ratio .= _displacement_ratio.(θ,c)
+    a = minimum(ratio)
+  end
+
+  # Direction. A NaN in ĝ gives a = NaN and is passed on to θ.
+  if !isinf(a)
+    θ .= c .+ a .* θ
+  elseif !iszero(max_c)
+    θ .= c ./ max_c
+  else
+    fill!(θ,zero(eltype(θ)))
+  end
+  return θ, max_c
+end
+
+# Value of a at which |cₖ + a*ĝₖ| reaches 1, given |cₖ| < 1. Infinite for ĝₖ = 0.
+_displacement_ratio(g,c) = iszero(g) ? typemax(g) : (1 - sign(g)*c)/abs(g)
+
 # Enable optimisations when not using auto diff. Without autodiff, we can compute
 #   sensitivities with a small cost and avoid recomputing the whole forward problem
 #   after the line search. When using AD we solve an adjoint problem for each constraint
@@ -153,7 +209,8 @@ struct HilbertianProjection{A} <: Optimiser
         vel_ext    :: AbstractVelocityExtension,
         φ0;
         orthog = HPModifiedGramSchmidt(),
-        λ=0.5, α_min=0.1, α_max=1.0, α_min_decay_tol=0.0, γ=0.1, reinit_mod = 1,
+        λ=0.5, α_min=0.1, α_max=1.0, α_min_decay_tol=0.0, step_split=:hilbertian,
+        γ=0.1, reinit_mod = 1,
         ls_enabled = true, ls_max_iters = 10, ls_δ_inc = 1.1, ls_δ_dec = 0.7,
         ls_ξ = 1, ls_ξ_reduce_coef = 0.0025, ls_ξ_reduce_abs_tol = 0.01,
         ls_γ_min = 0.001, ls_γ_max = 0.1,
@@ -196,7 +253,20 @@ struct HilbertianProjection{A} <: Optimiser
     convergence. The default of `0.0` disables decay (original behavior).
     A reasonable choice is roughly an order of magnitude above the constraint
     convergence tolerance `C_tol` (e.g. `α_min_decay_tol = 0.01` with `C_tol = 0.001`).
-  - `λ = 0.5`: The rate of contraint decrease.
+  - `λ = 0.5`: The rate of constraint decrease. With `step_split = :displacement`,
+    the fraction of C that one iteration corrects to first order. A step that the
+    line search reduces corrects a smaller fraction.
+  - `step_split = :hilbertian`: Split of the step between the objective and the
+    constraints. `:hilbertian` bounds the constraint part ∑α² by `α_min` and `α_max`.
+    ∑α² depends on the length unit of the mesh, so the result can depend on this unit.
+    `:displacement` splits the largest boundary displacement of one evolution,
+    `get_max_displacement(ls_evolver,γ)`. The constraint part is λ times the
+    Gauss-Newton correction, the smallest displacement in the norm of the velocity
+    extension that removes C to first order. To first order, the constraints therefore
+    change from C to (1-λ)C (Feppon et al., 2020, [link](https://doi.org/10.1051/cocv/2020015)).
+    The objective part takes the rest of the displacement. It is zero if the
+    constraint part needs all of it. This split does not depend on the length unit
+    and does not use `α_min`, `α_max` and `α_min_decay_tol`.
 
   Note that in practice we usually only adjust `α_min` to control the balance between improving the
   objective or constraints.
@@ -230,7 +300,8 @@ struct HilbertianProjection{A} <: Optimiser
     vel_ext    :: AbstractVelocityExtension,
     φ0;
     orthog = HPModifiedGramSchmidt(),
-    λ=0.5, α_min=0.1, α_max=1.0, α_min_decay_tol=0.0, γ=0.1, reinit_mod = 1,
+    λ=0.5, α_min=0.1, α_max=1.0, α_min_decay_tol=0.0, step_split=:hilbertian,
+    γ=0.1, reinit_mod = 1,
     ls_enabled = true, ls_max_iters = 10, ls_δ_inc = 1.1, ls_δ_dec = 0.7,
     ls_ξ = 1, ls_ξ_reduce_coef = 0.0025, ls_ξ_reduce_abs_tol = 0.01,
     ls_γ_min = 0.001, ls_γ_max = 0.1, ls_enable_it = 1,
@@ -244,13 +315,15 @@ struct HilbertianProjection{A} <: Optimiser
     @assert isnan(γ_reinit) "γ_reinit has been removed from all optimisers. Please set this
       in the corresponding reinitialiser (i.e., FiniteDifferenceReinitialiser)"
     @assert α_min <= α_max "We require α_min <= α_max"
+    @assert step_split ∈ (:hilbertian,:displacement) "step_split must be :hilbertian or :displacement"
+    @assert step_split === :hilbertian || 0 < λ <= 1 "The displacement step requires 0 < λ <= 1"
 
     constraint_names = map(Symbol,constraint_names)
     al_keys = [:J,constraint_names...,:γ]
     al_bundles = Dict(:C => constraint_names)
     T = eltype(get_vector_type(get_ls_space(ls_evolver)))
     history = OptimiserHistory(T,al_keys,al_bundles,maxiter,verbose)
-    projector = HilbertianProjectionMap(N,orthog,vel_ext;λ,α_min,α_max,α_min_decay_tol,debug)
+    projector = HilbertianProjectionMap(N,orthog,vel_ext;λ,α_min,α_max,α_min_decay_tol,step_split,debug)
 
     # Optimisation when not using AD
     A = ((typeof(problem.analytic_dJ) <: Function) &&
@@ -263,6 +336,11 @@ struct HilbertianProjection{A} <: Optimiser
 end
 
 get_history(m::HilbertianProjection) = m.history
+
+# Largest boundary displacement of one evolution with the coefficient γ. Only the
+#  displacement step uses it, so the default step works with any evolver.
+_max_displacement(m::HilbertianProjection,γ) =
+  m.projector.params.step_split === :displacement ? get_max_displacement(m.ls_evolver,γ) : nothing
 
 function converged(m::HilbertianProjection)
   return m.converged(m)
@@ -350,7 +428,8 @@ function Base.iterate(m::HilbertianProjection)
   ## Hilbertian extension-regularisation
   project!(m.vel_ext,dJ,V_φ,uhd)
   project!(m.vel_ext,dC,V_φ,uhd)
-  θ = update_descent_direction!(m.projector,dJ,C,dC,m.vel_ext.K,V_φ)
+  θ = update_descent_direction!(m.projector,dJ,C,dC,m.vel_ext.K,V_φ;
+    max_displacement=_max_displacement(m,params.γ))
 
   # Update history and build state
   push!(history,(J,C...,params.γ))
@@ -389,7 +468,8 @@ function Base.iterate(m::HilbertianProjection,state)
   ## Hilbertian extension-regularisation
   project!(m.vel_ext,dJ,V_φ,uhd)
   project!(m.vel_ext,dC,V_φ,uhd)
-  θ = update_descent_direction!(m.projector,dJ,C,dC,m.vel_ext.K,V_φ)
+  θ = update_descent_direction!(m.projector,dJ,C,dC,m.vel_ext.K,V_φ;
+    max_displacement=_max_displacement(m,γ))
 
   ## Update history and build state
   push!(history,(J,C...,γ))
@@ -517,6 +597,8 @@ function debug_print(orthog,dV,dC,dC_orthog,K,P,nullity,debug_code,debug)
         println("      -->            ∑α² > α_max: scaling λ")
       elseif isequal(debug_code,2)
         println("      -->            ∑α² < α_max: scaling λ")
+      elseif isequal(debug_code,3)
+        println("      -->      Displacement step: no bounds on ∑α²")
       end
       print("  ↳----------------------------------------------------------↲\n")
     end

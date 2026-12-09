@@ -18,7 +18,7 @@ using Gridap, Gridap.MultiField, GridapDistributed, GridapSolvers,
     where C(Ω) = ∫ -u⋅e₁-δₓ dΓₒᵤₜ/Vol(Γₒᵤₜ). We assume symmetry in the problem to aid
      convergence.
 """
-function main(distribute,mesh_partition)
+function main(distribute,mesh_partition;step_split=:hilbertian)
   ranks = distribute(LinearIndices((prod(mesh_partition),)))
   ## Parameters
   order = 1
@@ -104,17 +104,27 @@ function main(distribute,mesh_partition)
 
   ## Optimiser
   optimiser = HilbertianProjection(pcfs,ls_evo,vel_ext,φh;
-    γ,verbose=i_am_main(ranks),debug=true,constraint_names=[:Vol,:UΓ_out])
+    γ,verbose=i_am_main(ranks),debug=true,constraint_names=[:Vol,:UΓ_out],step_split)
 
   # Do a few iterations
   vars, state = iterate(optimiser)
   vars, state = iterate(optimiser,state)
+
+  # Displacement step: max|θ| = 1, and both constraints get the same fraction of C
+  if step_split === :displacement
+    θ, K, dC = state.θ, optimiser.vel_ext.K, optimiser.projector.caches[3]
+    @test maximum(abs,θ) ≈ 1
+    ratio = map((dCi,Ci) -> dot(dCi,K*θ)/Ci,dC,state.C)
+    @test ratio[1] ≈ ratio[2]
+  end
   true
 end
 
 # Test that these run successfully
 with_mpi() do distribute
   @test main(distribute,(2,2))
+  # Displacement step with two constraints on 4 processes
+  @test main(distribute,(2,2);step_split=:displacement)
 end
 
 end # module

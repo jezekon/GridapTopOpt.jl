@@ -24,6 +24,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `default_hp_converged` also accepts an `AugmentedLagrangian`. The criterion
   reads only the objective `J` and the constraints `C` of the history, which
   both optimisers record, so both can stop with the same criterion.
+- `step_split` keyword in `HilbertianProjection` (default `:hilbertian`,
+  behavior unchanged). With `step_split = :displacement`, the largest boundary
+  displacement of one evolution is split: the constraints get λ times the
+  Gauss-Newton correction, and the objective gets the rest. The step then does
+  not depend on the length unit of the mesh. New evolver function
+  `get_max_displacement`.
 
 ### Fixed (fork)
 - `CutFEMEvolver` took one step more than `max_steps` when `max_steps*γ*hmin`

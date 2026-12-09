@@ -3,6 +3,8 @@
 
 Your own level-set evolution method can be created by implementing
 concrete functionality for `solve!`, `get_dof_spacing`, and `get_ls_space`.
+`HilbertianProjection` with `step_split = :displacement` also requires
+`get_max_displacement`.
 """
 abstract type Evolver end
 
@@ -30,6 +32,18 @@ end
 Return the number of pseudo-time steps taken per `evolve!` call.
 """
 function get_max_steps(::Evolver)
+  @abstractmethod
+end
+
+"""
+    get_max_displacement(m::Evolver,γ)
+
+Return the largest distance that one call `evolve!(m,φ,vel,γ)` moves the zero
+level set. This distance must not depend on the size of `vel`, so the evolver
+divides the velocity by its maximum. Required by `HilbertianProjection` with
+`step_split = :displacement`.
+"""
+function get_max_displacement(::Evolver,γ)
   @abstractmethod
 end
 

@@ -82,6 +82,10 @@ end
 
 get_max_steps(s::CutFEMEvolver) = s.params.max_steps
 
+# The velocity is divided by its maximum, and `max_steps` steps of Δt = γ*hmin
+# are taken, so the zero level set moves by at most max_steps*γ*hmin.
+get_max_displacement(s::CutFEMEvolver,γ) = s.params.max_steps*γ*s.params.hmin
+
 function evolve!(s::CutFEMEvolver,φh,velh,γ)
   ls, V_φ, assem, params = s.ode_ls, s.space, s.assembler, s.params
   hmin, max_steps, correct_ls, uhd = params.hmin, params.max_steps, params.correct_ls, params.uhd
