@@ -25,6 +25,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reads only the objective `J` and the constraints `C` of the history, which
   both optimisers record, so both can stop with the same criterion.
 
+### Fixed (fork)
+- `CutFEMEvolver` took one step more than `max_steps` when `max_steps*γ*hmin`
+  was large (from about 16 to 256, depending on `max_steps`). The loop compared
+  the accumulated time with the absolute tolerance `100*eps()`. It now takes
+  exactly `max_steps` steps.
+
 ## [0.5.2] - 2026-12-9
 
 ### Changed

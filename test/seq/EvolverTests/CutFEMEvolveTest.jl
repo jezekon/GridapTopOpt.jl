@@ -79,6 +79,19 @@ get_free_dof_values(φh_tol)[k] = -1e-8
 evolve!(evolver,φh_tol,velh_zero,0.1,cache_tol)
 @test get_free_dof_values(φh_tol)[k] ≈ -1e-6
 
+# A linear φ with |∇φ| = 1 and the constant velocity -1. The evolution then has the exact solution
+# φ + t, the stabilisation term vanishes for a linear φ, and Crank-Nicolson is exact for a constant
+# rate. With a large γ*hmin, the evolution still takes exactly max_steps steps, so it adds
+# s = max_steps*γ*hmin to every DOF. A loop that compares the accumulated time with the absolute
+# tolerance 100*eps() takes one step more here, which adds s/2. The linear solves with this large
+# time step have a larger round-off, so the tolerance is 1e-4*s.
+φh_plane = interpolate(x->x[1]-0.371,V_φ)
+φ_plane = copy(get_free_dof_values(φh_plane))
+evolver = CutFEMEvolver(V_φ,dΩ,h;max_steps=2)
+evolve!(evolver,φh_plane,interpolate(x->-1.0,V_φ),1e4)
+s = 2*1e4*evolver.params.hmin
+@test maximum(abs,get_free_dof_values(φh_plane) - φ_plane .- s) < 1e-4*s
+
 # writevtk(
 #   Ω,"results/test_evolve",
 #   cellfields=[

@@ -90,7 +90,6 @@ function evolve!(s::CutFEMEvolver,φh,velh,γ)
 
   # Weak form
   Δt = γ*hmin
-  tF = Δt*max_steps
   φ_tmp = copy(get_free_dof_values(φh))
   # check_consistent!(φ_tmp)
   φh_tmp = FEFunction(V_φ,φ_tmp)
@@ -102,13 +101,11 @@ function evolve!(s::CutFEMEvolver,φh,velh,γ)
   K, b = get_matrix(op), get_vector(op)
   ns = numerical_setup(symbolic_setup(ls,K),K)
 
-  # March
-  ti = 0.0
-  while ti <= tF - Gridap.ODEs.ε
+  # March: exactly max_steps steps
+  for _ in 1:max_steps
     solve!(φ,ns,b)
     check_consistent!(φ)
     assemble_vector!(v -> B(v,φh) - A(uhd,v),b,assem,V_φ)
-    ti += Δt
   end
 
   correct_ls && correct_ls!(φh;tol=correct_ls_tol)
@@ -124,7 +121,6 @@ function evolve!(s::CutFEMEvolver,φh,velh,γ,cache)
 
   # Weak form
   Δt = γ*hmin
-  tF = Δt*max_steps
   copyto!(get_free_dof_values(φh_tmp),get_free_dof_values(φh))
   # check_consistent!(get_free_dof_values(φh_tmp))
   A, B = get_weak_form(φh_tmp,velh,Δt,s)
@@ -136,13 +132,11 @@ function evolve!(s::CutFEMEvolver,φh,velh,γ,cache)
   assemble_vector!(v->B(v,φh) - A(uhd,v),b,assem,V_φ)
   numerical_setup!(ns,K)
 
-  # March
-  ti = 0.0
-  while ti <= tF - Gridap.ODEs.ε
+  # March: exactly max_steps steps
+  for _ in 1:max_steps
     solve!(φ,ns,b)
     check_consistent!(φ)
     assemble_vector!(v -> B(v,φh) - A(uhd,v),b,assem,V_φ)
-    ti += Δt
   end
   correct_ls && correct_ls!(φh;tol=correct_ls_tol)
   return get_free_dof_values(φh), cache
