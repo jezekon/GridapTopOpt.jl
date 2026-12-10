@@ -121,6 +121,12 @@ function get_min_dof_spacing(s::MultiLevelSetEvolution)
   minimum(map(get_min_dof_spacing,get_evolver(s)))
 end
 
+# Each evolver divides its velocity by its own maximum, so the displacement step of
+#  HilbertianProjection cannot split one largest displacement between the level-set functions.
+function get_max_displacement(s::MultiLevelSetEvolution,γ)
+  @notimplemented "The displacement step of HilbertianProjection does not support MultiLevelSetEvolution"
+end
+
 function get_ls_space(s::MultiLevelSetEvolution)
   s.mf_space
 end

@@ -9,6 +9,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Added `correct_ls_tol` option to `CutFEMEvolver`, `StabilisedReinitialiser`, and `HeatReinitialiser`. It sets the tolerance of `correct_ls!` (default `1e-10`). Since PR[#112](https://github.com/zjwegert/GridapTopOpt.jl/pull/112).
 
+### Added (fork)
+- Adaptive `α_min` decay in `HilbertianProjection` via the new `α_min_decay_tol`
+  keyword. The effective lower bound is scaled by
+  `min(1, max|C| / α_min_decay_tol)`, which relaxes `α_min` as the constraints
+  saturate (`|C| → 0`). Suppresses oscillation around the feasible set when
+  warm-starting from near-optimal geometries; default `0.0` preserves the
+  original behavior.
+- `J_window` and `J_pair_mean` keywords in `default_hp_converged` (defaults `5`
+  and `false`, behavior unchanged). The objective is compared with the last
+  `J_window` iterations. With `J_pair_mean = true` the criterion uses the mean
+  objective of two consecutive iterations, `(Jₖ + Jₖ₋₁)/2`, which removes an
+  oscillation with a period of two iterations.
+- `default_hp_converged` also accepts an `AugmentedLagrangian`. The criterion
+  reads only the objective `J` and the constraints `C` of the history, which
+  both optimisers record, so both can stop with the same criterion.
+- `step_split` keyword in `HilbertianProjection` (default `:hilbertian`,
+  behavior unchanged). With `step_split = :displacement`, the largest boundary
+  displacement of one evolution is split: the constraints get λ times the
+  Gauss-Newton correction, and the objective gets the rest. The step then does
+  not depend on the length unit of the mesh. New evolver function
+  `get_max_displacement`.
+
+### Fixed (fork)
+- `CutFEMEvolver` took one step more than `max_steps` when `max_steps*γ*hmin`
+  was large (from about 16 to 256, depending on `max_steps`). The loop compared
+  the accumulated time with the absolute tolerance `100*eps()`. It now takes
+  exactly `max_steps` steps.
+
 ## [0.5.2] - 2026-12-9
 
 ### Changed

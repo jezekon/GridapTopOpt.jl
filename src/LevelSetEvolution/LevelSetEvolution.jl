@@ -21,6 +21,9 @@ end
 function get_max_steps(::AbstractLevelSetEvolution)
   @abstractmethod
 end
+function get_max_displacement(::AbstractLevelSetEvolution,γ)
+  @abstractmethod
+end
 
 #### LevelSetEvolution
 """
@@ -94,6 +97,16 @@ Return the number of pseudo-time steps taken per `evolve!` call.
 """
 function get_max_steps(s::LevelSetEvolution)
   get_max_steps(get_evolver(s))
+end
+
+"""
+    get_max_displacement(s::LevelSetEvolution,γ)
+
+Return the largest distance that one evolution with the coefficient `γ` moves
+the zero level set.
+"""
+function get_max_displacement(s::LevelSetEvolution,γ)
+  get_max_displacement(get_evolver(s),γ)
 end
 
 include("Utilities/Helpers.jl")
