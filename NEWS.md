@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Added `correct_ls_tol` option to `CutFEMEvolver`, `StabilisedReinitialiser`, and `HeatReinitialiser`. It sets the tolerance of `correct_ls!` (default `1e-10`). Since PR[#112](https://github.com/zjwegert/GridapTopOpt.jl/pull/112).
 
+### Added (fork)
+- Adaptive `α_min` decay in `HilbertianProjection` via the new `α_min_decay_tol`
+  keyword. The effective lower bound is scaled by
+  `min(1, max|C| / α_min_decay_tol)`, which relaxes `α_min` as the constraints
+  saturate (`|C| → 0`). Suppresses oscillation around the feasible set when
+  warm-starting from near-optimal geometries; default `0.0` preserves the
+  original behavior.
+
 ## [0.5.2] - 2026-12-9
 
 ### Changed
