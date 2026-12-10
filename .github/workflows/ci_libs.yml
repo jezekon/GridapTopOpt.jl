@@ -23,13 +23,14 @@ jobs:
     name: External Libraries - Julia ${{ matrix.version }} - ${{ matrix.os }} - ${{ matrix.arch }} - ${{ github.event_name }}
     runs-on: ${{ matrix.os }}
     env:
-      P4EST_ROOT_DIR: "/opt/p4est/2.8.5/"
+      P4EST_ROOT_DIR: "/opt/p4est/2.3.6/"
       JULIA_PETSC_LIBRARY: "/opt/petsc/3.23.4/lib/libpetsc"
+      GMSHROOT: "/opt/gmsh/4.15.2/"
     strategy:
       fail-fast: false
       matrix:
         version:
-          - '1.11'
+          - '1.12'
         os:
           - ubuntu-latest
         arch:
@@ -37,16 +38,28 @@ jobs:
         testcase:
           - extlibs
     steps:
+      - name: Install Gmsh
+        run: |
+          # Install Gmsh 4.15.2 from sources
+          PACKAGE=gmsh
+          VERSION="4.15.2"
+          TAR_FILE="$PACKAGE-$VERSION-Linux64-sdk.tgz"
+          URL="https://gmsh.info/bin/Linux/$TAR_FILE"
+          INSTALL_ROOT=/opt/
+          GMSH_INSTALL=$INSTALL_ROOT/$PACKAGE/$VERSION
+          wget -q $URL -O $INSTALL_ROOT/$TAR_FILE
+          mkdir -p $GMSH_INSTALL
+          tar xzf $INSTALL_ROOT/$TAR_FILE -C $GMSH_INSTALL --strip-components=1
       - name: Install p4est/petsc dependencies
         run: |
            sudo apt-get update
            sudo apt-get install -y wget gfortran g++ openmpi-bin libopenmpi-dev
       - name: Install p4est
         run: |
-          # Install p4est 2.8.5 from sources
+          # Install p4est 2.3.6 from sources
           CURR_DIR=$(pwd)
           PACKAGE=p4est
-          VERSION=2.8.5
+          VERSION=2.3.6
           INSTALL_ROOT=/opt
           P4EST_INSTALL=$INSTALL_ROOT/$PACKAGE/$VERSION
           TAR_FILE=$PACKAGE-$VERSION.tar.gz
@@ -58,7 +71,8 @@ jobs:
           mkdir -p $SOURCES_DIR
           tar xzf $ROOT_DIR/$TAR_FILE -C $SOURCES_DIR --strip-components=1
           cd $SOURCES_DIR
-          ./configure --prefix=$P4EST_INSTALL --without-blas --without-lapack --enable-mpi -disable-dependency-tracking
+          # libsc 2.3.6 relies on pre-C23 semantics for empty parameter lists.
+          CFLAGS="-g -O2 -std=gnu17" ./configure --prefix=$P4EST_INSTALL --without-blas --without-lapack --enable-mpi -disable-dependency-tracking
           make --quiet
           make --quiet install
           rm -rf $ROOT_DIR/$TAR_FILE $SOURCES_DIR

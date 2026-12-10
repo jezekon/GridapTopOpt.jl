@@ -33,7 +33,12 @@ end
 ls_evo = CutFEMEvolver(V_φ,dΩ,h)
 ls_reinit = StabilisedReinitialiser(V_φ,dΩ,h;stabilisation_method=ArtificialViscosity(1.5h))
 evo = LevelSetEvolution(ls_evo,ls_reinit)
+φ = copy(get_free_dof_values(φh))
 reinit!(evo,φh);
+
+# Check reinit! with a vector of DOFs
+reinit!(evo,φ);
+@test φ ≈ get_free_dof_values(φh)
 
 L2error(u) = sqrt(sum(∫(u ⋅ u)dΩ))
 # Check |∇(φh)|
@@ -50,6 +55,16 @@ cutgeo0 = cut(model,geo0)
 Γ = EmbeddedBoundary(cutgeo)
 Γ0 = EmbeddedBoundary(cutgeo0)
 @test norm(Γ.subfacets.point_to_coords - Γ0.subfacets.point_to_coords,Inf) < 1e-3
+
+# Check correct_ls_tol: the default tolerance leaves some DOFs closer to zero than 1e-3
+ls_reinit_tol = StabilisedReinitialiser(V_φ,dΩ,h;stabilisation_method=ArtificialViscosity(1.5h),correct_ls_tol=1e-3)
+φh_tol = interpolate(x->-(x[1]-0.5)^2-(x[2]-0.5)^2+0.25^2,V_φ)
+_,cache_tol = reinit!(ls_reinit_tol,φh_tol)
+@test minimum(abs,get_free_dof_values(φh)) < 1e-3
+@test minimum(abs,get_free_dof_values(φh_tol)) >= 1e-3
+φh_tol = interpolate(x->-(x[1]-0.5)^2-(x[2]-0.5)^2+0.25^2,V_φ)
+reinit!(ls_reinit_tol,φh_tol,cache_tol)
+@test minimum(abs,get_free_dof_values(φh_tol)) >= 1e-3
 
 # writevtk(
 #   Ω,"results/test_evolve",
