@@ -94,8 +94,6 @@ include("Utilities.jl")
 export SmoothErsatzMaterialInterpolation
 export update_labels!
 export initial_lsf
-export lsf_from_array
-export combine_lsfs
 export get_el_Δ
 export get_cartesian_element_sizes
 export get_element_diameters
@@ -139,7 +137,6 @@ export get_history
 export write_history
 export AugmentedLagrangian
 export HilbertianProjection
-export NullSpaceOptimiser
 
 include("Benchmarks.jl")
 

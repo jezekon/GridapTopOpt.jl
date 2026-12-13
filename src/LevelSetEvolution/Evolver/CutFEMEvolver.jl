@@ -80,8 +80,6 @@ function get_ls_space(s::CutFEMEvolver)
   s.space
 end
 
-get_max_steps(s::CutFEMEvolver) = s.params.max_steps
-
 # The velocity is divided by its maximum, and `max_steps` steps of Δt = γ*hmin
 # are taken, so the zero level set moves by at most max_steps*γ*hmin.
 get_max_displacement(s::CutFEMEvolver,γ) = s.params.max_steps*γ*s.params.hmin
