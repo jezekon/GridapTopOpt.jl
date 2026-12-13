@@ -72,7 +72,6 @@ get_min_dof_spacing(m::FiniteDifferenceEvolver) = minimum(m.params.Δ)
 get_max_displacement(m::FiniteDifferenceEvolver,γ) = m.params.max_steps*γ*minimum(m.params.Δ)
 
 get_ls_space(m::FiniteDifferenceEvolver) = m.space
-get_max_steps(m::FiniteDifferenceEvolver) = m.params.max_steps
 
 # Compute the time step for the `FiniteDifferenceEvolver`.
 function compute_Δt(::FiniteDifferenceEvolver,Δ,γ,φ,vel)

@@ -27,15 +27,6 @@ function get_ls_space(::Evolver)
 end
 
 """
-    get_max_steps(m::Evolver)
-
-Return the number of pseudo-time steps taken per `evolve!` call.
-"""
-function get_max_steps(::Evolver)
-  @abstractmethod
-end
-
-"""
     get_max_displacement(m::Evolver,γ)
 
 Return the largest distance that one call `evolve!(m,φ,vel,γ)` moves the zero
