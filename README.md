@@ -2,7 +2,15 @@
 > **Fork notice**
 >
 > This is a fork of [zjwegert/GridapTopOpt.jl](https://github.com/zjwegert/GridapTopOpt.jl).
-> The `main` branch tracks upstream. All work for the sequential topology optimization framework is on branch **[`2026-Jezek-SeqTopOpt`](https://github.com/jezekon/GridapTopOpt.jl/tree/2026-Jezek-SeqTopOpt)**.
+> It adds a step split of `HilbertianProjection` that does not depend on the length unit of the mesh, one stopping
+> criterion for both optimisers, and the exact number of evolution steps in `CutFEMEvolver`. `NEWS.md` lists these
+> changes under "(fork)".
+>
+> - `main` and `dev`: upstream `main` of 2026-12-10 (version 0.5.2) with the changes of the fork. The release is the
+>   tag `v0.5.2+jezekon.1`.
+> - [`2026-Jezek-SeqTopOpt`](https://github.com/jezekon/GridapTopOpt.jl/tree/2026-Jezek-SeqTopOpt): the version of
+>   the first submission of the paper below.
+> - `archive/correct-ls-tol` and `archive/alpha-min-decay-power`: tags that keep the code of earlier results.
 >
 > The framework is described in:
 >
